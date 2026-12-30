@@ -8,6 +8,7 @@ from pypdf import PdfReader
 
 FILE = "history.json"
 SYSTEM = {"role": "system", "content": "You are my personal assistant. Be concise."}
+MIN_SCORE = 0.55
 
 def save():
     with open(FILE, "w", encoding="utf-8") as f:
@@ -66,7 +67,17 @@ if prompt := st.chat_input("Type a message"):
     if chunks:
         q = embed(model="nomic-embed-text",
                   input="search_query: " + prompt).embeddings[0]
-        best = np.argsort(np.array(vectors) @ np.array(q))[::-1][:4]
+        scores = np.array(vectors) @ np.array(q)
+        best = np.argsort(scores)[::-1][:4]
+        st.sidebar.write(f"Best match: {scores[best[0]]:.2f}")
+
+        if scores[best[0]] < MIN_SCORE:
+            reply = "I couldn't find that in your notes."
+            st.chat_message("assistant").write(reply)
+            st.session_state.messages.append({"role": "assistant", "content": reply})
+            save()
+            st.stop()
+
         context = "\n---\n".join(f"[{chunks[i][1]}]\n{chunks[i][0]}" for i in best)
         sources = list(dict.fromkeys(chunks[i][1] for i in best))
         question = (f"Notes:\n{context}\n\nAnswer using these notes. "
